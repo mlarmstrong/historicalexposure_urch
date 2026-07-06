@@ -217,13 +217,13 @@ pcaData_blast<-
   plotPCA(vsd.blast, intgroup=c("Treatment", "Population", "urban", "Experiment"),  pcsToUse=9:10, returnData=TRUE) #using ntop=500 top features by variance
 percentVar <- round(100 * attr(pcaData_blast, "percentVar"))
 
-blastPCA910<- ggplot(pcaData_blast, aes(x=PC9, y=PC10, shape=urban, color=Treatment)) +
+blastPCA910<- 
+ggplot(pcaData_blast, aes(x=PC9, y=PC10, shape=urban, color=Treatment)) +
   geom_point(size=4) +
   stat_ellipse(aes(x = PC9,y=PC10, lty=factor(urban),color=factor(Treatment))) +
-  #facet_wrap(~Population)+
   xlab(paste0("PC9: ",percentVar[1],"% variance")) +
   ylab(paste0("PC10: ",percentVar[2],"% variance")) + 
-  labs(title= "Blastula")+
+  labs(title= "A.Blastula")+
   scale_color_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))+
   theme(legend.position="right") + theme_box()
 
@@ -235,8 +235,9 @@ ggsave("pcablast.png",blastPCA910, width=20, height=15, units = "cm")
 pcaData_blast<-pcaData_blast %>% 
   mutate(Experiment= recode(Experiment, "E1"="1", "E2"="2", "E3"="3", "E4"="4"))
 pcaData_blast$Experiment<- as.numeric(pcaData_blast$Experiment)
-blast1<-lm(PC10~Treatment+urban+Treatment*urban+(1|Experiment), data=pcaData_blast) 
-anova(blast1)
+
+blastt1<-lmer(PC10~Treatment+urban+Treatment:urban+(1|Experiment), data=pcaData_blast) 
+anova(blastt1)
 
 
 ####2. Gastrula####
@@ -345,16 +346,16 @@ vpg <- sortCols(varPartg)
 plotVarPart(vpg)
 ### PCAS####
 pcaData_gast<-
-  plotPCA(vsd.gast, intgroup=c("Treatment", "Population", "urban", "Pop_MP", "Experiment"),  pcsToUse=5:6, returnData=TRUE) #using ntop=500 top features by variance
+  plotPCA(vsd.gast, intgroup=c("Treatment", "Population", "urban", "Pop_MP", "Experiment"),  pcsToUse=2:3, returnData=TRUE) #using ntop=500 top features by variance
 percentVar <- round(100 * attr(pcaData_gast, "percentVar"))
 
-gast.pc2<-
+#gast.pc2<-
   ggplot(pcaData_gast, aes(x=PC2, y=PC3, shape=urban, color=Treatment)) +
   geom_point(size=4) +
   stat_ellipse(aes(x = PC2, y=PC3, lty=factor(urban),color=factor(Treatment))) +
   xlab(paste0("PC2: ",percentVar[1],"% variance")) +
   ylab(paste0("PC3: ",percentVar[2],"% variance")) + 
-  labs(title= "A. Gastrula")+
+  labs(title= "B. Gastrula")+
   scale_color_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))+
   theme(legend.position="right") + theme_box()
 
@@ -366,7 +367,7 @@ gast.pc5<-
     stat_ellipse(aes(x = PC5, y=PC6, lty=factor(urban),color=factor(Treatment))) +
   xlab(paste0("PC5: ",percentVar[1],"% variance")) +
   ylab(paste0("PC6: ",percentVar[2],"% variance")) + 
-  labs(title= "B. Gastrula")+
+  labs(title= "A. Gastrula")+
   scale_color_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))+
   theme(legend.position="right") + theme_box()
 
@@ -377,8 +378,8 @@ mutate(Experiment= recode(Experiment, "E1"="1", "E2"="2", "E3"="3", "E4"="4"))
 pcaData_gast$Experiment<- as.numeric(pcaData_gast$Experiment)
 
 #linear models
-gast<-lm(PC5~Treatment+urban+Treatment*urban + (1|Experiment), data=pcaData_gast) 
-anova(gast)
+gasty<-lmer(PC3~Treatment+urban+Treatment:urban + (1|Experiment), data=pcaData_gast) 
+anova(gasty)
 
 ####3. Pluteus####
 ###READ IN####
@@ -497,28 +498,27 @@ plotPercentBars(vp[1:20, ], colors=my_colors)
 ### PCAS####
 
 pcaData_plut<-
-  plotPCA(vsd.plut, intgroup=c("Treatment", "Population", "urban", "Pop_MP", "Experiment"),  pcsToUse=3:4, returnData=TRUE) #using ntop=500 top features by variance
+  plotPCA(vsd.plut, intgroup=c("Treatment", "Population", "urban", "Pop_MP", "Experiment"),  pcsToUse=7:8, returnData=TRUE) #using ntop=500 top features by variance
 percentVar <- round(100 * attr(pcaData_plut, "percentVar"))
 
 
 
-plut.pc<-
-ggplot(pcaData_plut, aes(x=PC3, y=PC4, shape=urban, color=Treatment)) +
+plut.pc78<-
+ggplot(pcaData_plut, aes(x=PC7, y=PC8, shape=urban, color=Treatment)) +
   geom_point(size=4) +
-  stat_ellipse(aes(x = PC3,y=PC4, lty=factor(urban),color=factor(Treatment))) +
-  #facet_wrap(~Population)+
-  xlab(paste0("PC3: ",percentVar[1],"% variance")) +
-  ylab(paste0("PC4: ",percentVar[2],"% variance")) + 
-  labs(title= "Pluteus")+
+  stat_ellipse(aes(x = PC7,y=PC8, lty=factor(urban),color=factor(Treatment))) +
+  xlab(paste0("PC7: ",percentVar[1],"% variance")) +
+  ylab(paste0("PC8: ",percentVar[2],"% variance")) + 
+  labs(title= "B. Pluteus")+
   scale_color_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))+
   theme(legend.position="right") + theme_box()
 
-ggsave("pcaplut.png",plut.pc, width=20, height=15, units = "cm") 
+ggsave("pcaplut78.png",plut.pc78, width=20, height=15, units = "cm") 
 
 pcaData_plut<-pcaData_plut %>% 
   mutate(Experiment= recode(Experiment, "E1"="1", "E2"="2", "E3"="3", "E4"="4"))
 pcaData_plut$Experiment<- as.numeric(pcaData_plut$Experiment)
 
 #linear models
-plut<-lm(PC10~Treatment+urban+Treatment*urban + (1|Experiment), data=pcaData_plut) 
+plut<-lmer(PC8~Treatment+urban+Treatment:urban + (1|Experiment), data=pcaData_plut) 
 anova(plut)

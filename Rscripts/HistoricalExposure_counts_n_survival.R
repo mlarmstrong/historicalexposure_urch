@@ -82,6 +82,11 @@ fullfert.summary.sub<- fullfert.summary %>%
   filter(mean.prop >= 0.70) %>% 
   select(mean.prop)
 
+BAD<- fullfert.summary %>% 
+  group_by(MatePair,Beaker, Treatment, Experiment, Population, se.prop) %>% 
+  filter(mean.prop <= 0.70) %>% 
+  select(mean.prop)
+
 #mate pair variation across pops in development success
 ggplot(fullfert.summary.sub, aes(x=Treatment, y=mean.prop, color=MatePair)) +
   geom_point(size=2)+ ylim(0,1)+
@@ -90,14 +95,11 @@ ggplot(fullfert.summary.sub, aes(x=Treatment, y=mean.prop, color=MatePair)) +
   labs(title = 'Development Success Across Populations (subsetted)', x = 'Population', y = 'Proportion of Developed Embryos')+
   scale_color_viridis_d(option="plasma")
 
-HE_devsub<-
   ggplot(fullfert.summary.sub, aes(x=Population, y=mean.prop, fill=Treatment)) +
-  geom_boxplot()+ theme_classic()+
+  geom_boxplot()+ theme_box()+
   #geom_line(aes(color= MatePair, group=MatePair))+
   labs(title = 'Development Success Across Populations(subsetted)', x = 'Population', y = 'Proportion of Developed Embryos')+
     scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
-
-ggsave("2024_WBML/figsHE/HEdev_subset.png",HE_devsub, width=18, height=10, units = "cm")
 
 TPsub=glm(mean.prop~Treatment*Population+Experiment, data=fullfert.summary.sub)
 summary(TPsub)
@@ -115,11 +117,14 @@ urbfullfert.summary.sub$urban<- factor(x=urbfullfert.summary.sub$urban, labels=c
   "Nonurban, Twin Pts" = "nonurban"
 ))
 
+HE_devsub<-
 ggplot(urbfullfert.summary.sub, aes(x=urban, y=mean.prop, fill=Treatment)) +
-  geom_boxplot()+ theme_classic()+
+  geom_boxplot()+ theme_box()+
   #geom_line(aes(color= MatePair, group=MatePair))+
-  labs(title = 'Development Success Across Populations(subsetted)', x = 'Population', y = 'Proportion of Developed Embryos')+
-  scale_fill_brewer(palette = "RdGy")
+  labs(title = 'Development Success (subsetted)', x = '', y = 'Proportion of Developed Embryos')+
+  scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
+
+ggsave("2024_WBML/figsHE/HEdev_subset.png",HE_devsub, width=20, height=15, units = "cm")
 
 sub1=glm(mean.prop~Treatment*urban+Experiment, data=urbfullfert.summary.sub)
 summary(sub1)
@@ -250,6 +255,8 @@ ggsave("HE_BP_urbanpropsurvival.png",HEBP_urbsurvival, width=30, height=15, unit
 #test for abn variation with treatment, blocking by population
 survstats<-lmer(prop_survival~Treatment*Population+ (1|Experiment), data=HE_BP) 
 anova(survstats) 
+
+hist(HE_BP$prop_survival)
 
 #lets test for the amount of variance within vs between populations for survival relative to control
 #Levene's test, more flexible if data isn't normally distributed

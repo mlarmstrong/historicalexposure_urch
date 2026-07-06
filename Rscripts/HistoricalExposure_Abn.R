@@ -11,7 +11,7 @@ library(car)
 library(lme4)
 library(emmeans)
 library(RColorBrewer)
-library(wesanderson)
+library(glmmTMB)
 
 #figure theme to keep things consistent
 theme_box <- function(base_size = 11, base_family = '') {
@@ -59,13 +59,27 @@ b_urb<-
 
 ggsave("blastula_urban.png",b_urb, width=20, height=15, units = "cm") 
 
+hist(HE_abncountB$prop.abn) #nonnorm dist...
+
 #test for abn variation with treatment, blocking by population
-bstats<-lmer(prop.abn~Treatment*Urban+ (1|Experiment), data=HE_abncountB) 
-anova(bstats) 
+bstats<-glmer(prop.abn~Treatment*Urban+ (1|Experiment), data=HE_abncountB, family = binomial()) 
+
+
+##testing reviewer feedback
+bbstats <- glmmTMB(cbind(abn_count, total - abn_count) ~ Treatment * Urban + (1|Experiment),
+               data = HE_abncountB,
+               family = betabinomial())
+
+summary(bbstats)
+Anova(bbstats)
+###
+
 
 #lets test for the amount of variance within vs between populations for survival relative to control
 #Levene's test, more flexible if data isn't normally distributed
 leveneTest(ratio~Treatment*Urban, data=HE_abncountB) 
+leveneTest(ratio~Treatment,data=HE_abncountB)
+leveneTest(ratio~Urban, data=HE_abncountB)
 
 #since it isn't we need to do a nonparametric test for abn in this stage
 library(ARTool)
@@ -76,7 +90,7 @@ HE_abncountB$Experiment <- factor(HE_abncountB$Experiment)
 bstats.fix <- art(ratio ~ Treatment * Urban + (1|Experiment), data = HE_abncountB)
 anova(bstats.fix)
 
-##relative to control calcs####
+##relative to control calcs
 ##split for rel2C
 HE_abncountB_split<-HE_abncountB %>% 
   spread("Treatment", "prop.abn") %>% 
@@ -199,6 +213,7 @@ HE_abncountG$Population<- factor(x=HE_abncountG$Population, labels=c(
   "Wh" = "Urban, White Pt"
 ))
 
+
 #population differences
 abnGg<-
   ggplot(HE_abncountG, aes(x=Urban, y=ratio, fill=Treatment)) +
@@ -211,13 +226,23 @@ ggsave("gastrula_urban.png",abnGg, width=20, height=15, units = "cm")
   
 #save plots as pictures
 #ggsave("abn.png",urbabnGg, width=32, height=15, units = "cm")
+hist(HE_abncountG$ratio) #nonnorm dist...
 
 #test for abn variation with treatment, blocking by population
 gstats<-lmer(ratio~Treatment*Urban+ (1|Experiment), data=HE_abncountG) 
 anova(gstats) 
 
+ggstats <- glmmTMB(cbind(abn_count, total - ratio) ~ Treatment * Urban + (1|Experiment),
+                   data = HE_abncountG,
+                   family = betabinomial())
+
+summary(ggstats)
+Anova(ggstats)
+
 #Levene's test, more flexible if data isn't normally distributed
 leveneTest(ratio~Treatment*Urban, data=HE_abncountG) 
+leveneTest(ratio~Treatment, data=HE_abncountG)
+leveneTest(ratio~Urban, data=HE_abncountG)
 
 #since it isn't we need to do a nonparametric test for abn in this stage
 library(ARTool)
@@ -345,6 +370,8 @@ HE_abncountP$Population<- factor(x=HE_abncountP$Population, labels=c(
   "Wh" = "Urban, White Pt"
 ))
 
+hist(HE_abncountP$ratio) #nonnorm dist...
+
 #population differences
 p_urb<-
 ggplot(HE_abncountP, aes(x=Urban, y=ratio, fill=Treatment)) +
@@ -356,6 +383,14 @@ ggplot(HE_abncountP, aes(x=Urban, y=ratio, fill=Treatment)) +
   scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
 
 ggsave("pluteus_urban.png",p_urb, width=15, height=15, units = "cm")
+
+
+ppstats <- glmmTMB(cbind(abn_count, total - ratio) ~ Treatment * Urban + (1|Experiment),
+                   data = HE_abncountP,
+                   family = betabinomial())
+
+summary(ppstats)
+Anova(ppstats)
 
 #test for abn variation with treatment, blocking by population
 pstats<-lmer(ratio~Treatment*Urban+ (1|Experiment), data=HE_abncountP) 
@@ -456,7 +491,7 @@ HE_abntypeP_full<-HE_abntypeP_full %>%
   summarize(totalprop_abn=sum(prop_abn), total=mean(total))
 
 
-typesgraph<-
+#typesgraph<-
 ggplot(HE_abntypeP_full, aes(fill=abnormality_type, y=totalprop_abn, x=Treatment)) +
   geom_bar(position="stack", stat="identity")+ 
   facet_wrap("Urban")+
@@ -475,10 +510,16 @@ HE_abntypeP_nosmall<-HE_abntypeP_full %>%
 #add together abn ratios
 HE_abntypeP_ratios<-HE_abntypeP_nosmall %>%
   group_by(BeakerID, Population, Experiment, Treatment, Urban, total)%>%
-  summarize(  totalprop_abn = sum(totalprop_abn, na.rm = TRUE))
+  summarize(totalprop_abn = sum(totalprop_abn, na.rm = TRUE))
+
+#merge total larv into dataset
+totalsonly <- data.frame(BeakerID = HE_abncountP$BeakerID,abn_count = HE_abncountP$abn_count)
+
+HE_abntypeP_ratiosfull<-left_join(HE_abntypeP_ratios, totalsonly, by="BeakerID")
+  
 
 nosmallsplut<-
-ggplot(HE_abntypeP_ratios, aes(x=Urban, y=totalprop_abn, fill=Treatment)) +
+ggplot(HE_abntypeP_ratiosfull, aes(x=Urban, y=totalprop_abn, fill=Treatment)) +
   geom_boxplot()+ theme_box()+
   labs(title = 'E. Pluteus (subset)', x = '',
        y = 'Proportion of Abnormalities')+
@@ -487,6 +528,14 @@ ggplot(HE_abntypeP_ratios, aes(x=Urban, y=totalprop_abn, fill=Treatment)) +
 ggsave("pluteus_subset_urban.png",nosmallsplut, width=15, height=15, units = "cm")
 
 #stats
-#test for abn variation with treatment, blocking by population
-pstatsW<-lmer(totalprop_abn~Treatment+Urban+ (1|Experiment), data=HE_abntypeP_ratios) 
-anova(pstatsW) 
+ppstatsW <- glmmTMB(cbind(abn_count, total - abn_count) ~ Treatment * Urban + (1|Experiment),
+                   data = HE_abntypeP_ratiosfull,
+                   family = betabinomial())
+
+summary(ppstats)
+Anova(ppstats)
+
+#Levene's test, more flexible if data isn't normally distributed
+leveneTest(totalprop_abn~Treatment*Urban, data=HE_abntypeP_ratios) 
+leveneTest(totalprop_abn~Treatment, data=HE_abntypeP_ratios)
+leveneTest(totalprop_abn~Urban, data=HE_abntypeP_ratios)
