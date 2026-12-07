@@ -11,6 +11,7 @@ library(car)
 library(lme4)
 library(emmeans)
 library(RColorBrewer)
+library(ggeffects)
 
 #figure theme to keep things consistent
 theme_box <- function(base_size = 11, base_family = '') {
@@ -63,7 +64,7 @@ Bsize.sub<- Bsize %>%
   group_by(BeakerID, Population, MatePair, Treatment, size, Experiment, Urban) %>% 
   filter(size <= 0.13) %>% 
   select(size)
-View(Bsize.sub)
+#View(Bsize.sub)
 
 Bsize_means <- Bsize %>%
   group_by(Urban, Treatment) %>%
@@ -71,7 +72,7 @@ Bsize_means <- Bsize %>%
     mean_size = mean(size, na.rm = TRUE),
     se_size   = sd(size, na.rm = TRUE) / sqrt(sum(!is.na(size)))
   )
-print(Bsize_means)
+#print(Bsize_means)
 #  Urban    Treatment mean_size   se_size
 #<chr>    <chr>         <dbl>     <dbl>
 #1 nonurban C            0.0881 0.0000941
@@ -85,19 +86,42 @@ Bsize.sub.summary<- Bsize.sub %>%
   summarize(mean.size=mean(size), se.prop=(sd(size)/sqrt(length(size))))
 
 treat.colors<-(c("NP" = "#C77DFF", "C" = "#C8E9A0"))
+
+
+anova(subblast) #diff in treatment and populations!
+
 #subsetbois<-
 ggplot(Bsize.sub.summary, aes(x=Urban, y=mean.size, fill=Treatment)) +
   geom_boxplot()+ theme_box()+
-  #facet_wrap("Experiment")+
   labs(title = 'A. Blastula', x = 'subset', y = 'Blastula Size (mm)')+
   scale_fill_manual(values=treat.colors)
 
-ggsave("subblast_size.png",subsetbois, width=20, height=15, units = "cm")
+meanblast<-lmer(mean.size~Treatment*Urban+ (1|Experiment), data=Bsize.sub.summary) 
+anova(meanblast)
 
-#account for experiment & beaker as a random variable
-subblast<-lmer(mean.size~Treatment*Urban+ (1|Experiment), data=Bsize.sub.summary) 
-anova(subblast) #diff in treatment and populations!
-summary(subblast)
+###stats####
+subblast<-lmer(size~Treatment*Urban+ (1|Experiment)+(1|BeakerID), data=Bsize.sub) 
+aov.blast<-anova(subblast)
+aov.blast$p.adj <- p.adjust(aov.blast$`Pr(>F)`, method = "BH")
+aov.blast
+
+
+#ggsave("subblast_size.png",subsetbois, width=20, height=15, units = "cm")
+
+# Using ggpredict (predictions at the margin/mean)
+Bsize.sub.predict <- ggpredict(subblast, terms = c("Treatment", "Urban"))
+names(Bsize.sub.predict)[names(Bsize.sub.predict) == "x"] <- "Treatment"
+names(Bsize.sub.predict)[names(Bsize.sub.predict) == "group"] <- "Urban"
+
+
+#just effect sizes
+ggplot(Bsize.sub.predict, aes(x = Urban, y = predicted, color = Treatment)) +
+  geom_pointrange(aes(ymin = conf.low, ymax = conf.high),
+                  position = position_dodge(width = 0.4)) +
+  theme_box() +
+  labs(title = "A. Blastula", x = "",
+       y = "Predicted Blastula Size ") +
+  scale_color_manual(values = treat.colors)
 
 ####accounting for experiment by plotting the residuals####
 subblast.exp<-lmer(size~(1|Experiment), data=Bsize.sub) 
@@ -107,16 +131,36 @@ Bsize.sub.residuals<-cbind(Bsize.sub, subblast.exprez)
 Bsize.sub.residuals<- Bsize.sub.residuals %>%
   rename("exp.resid" = "...8")
 
-ggplot(Bsize.sub.residuals, aes(x=Urban, y=exp.resid, fill=Treatment)) +
-  geom_boxplot()+ theme_box()+
-  #facet_wrap("Experiment")+
-  labs(title = 'A. Blastula', x = 'subset.residuals', y = 'Blastula Size (mm)')+
-  scale_fill_manual(values=treat.colors)
-
+Bsize.sub.residuals$Treatment <- as.factor(Bsize.sub.residuals$Treatment)
+Bsize.sub.residuals$Urban<- as.factor(Bsize.sub.residuals$Urban)
 #account for experiment & beaker as a random variable
-subblast.res<-lmer(size~Treatment*Urban, data=Bsize.sub.residuals) 
+
+subblast.res<-lm(exp.resid~Treatment*Urban, data=Bsize.sub.residuals) 
 anova(subblast.res) #diff in treatment and populations!
 summary(subblast.res)
+
+# Using ggpredict (predictions at the margin/mean)
+Bsize.sub.res.predict <- ggpredict(subblast.res, terms = c("Treatment", "Urban"))
+names(Bsize.sub.res.predict)[names(Bsize.sub.res.predict) == "x"] <- "Treatment"
+names(Bsize.sub.res.predict)[names(Bsize.sub.res.predict) == "group"] <- "Urban"
+
+fig4A<-ggplot(Bsize.sub.residuals, aes(x=Urban, y=exp.resid, fill=Treatment)) +
+  geom_violin()+ theme_box()+
+  stat_summary(fun.data = mean_sdl, fun.args = list(mult = 1), geom = "pointrange",
+               position = position_dodge(width = 0.9), show.legend = FALSE,
+               color = "black", size = 0.5, linewidth = 1) +
+  labs(title = 'A. Blastula', x = '', y = 'Blastula Size (exp-controlled)')+
+  scale_fill_manual(values=treat.colors)
+ggsave("blastsize_exp.png",fig4A, width=20, height=15, units = "cm")
+
+#just effect sizes
+ggplot(Bsize.sub.res.predict, aes(x = Urban, y = predicted, color = Treatment)) +
+  geom_pointrange(aes(ymin = conf.low, ymax = conf.high),
+                  position = position_dodge(width = 0.4)) +
+  theme_box() +
+  labs(title = "A. Blastula", x = "",
+       y = "Predicted Blastula Size Residuals (exp-controlled)") +
+  scale_color_manual(values = treat.colors)
 ####
 
 ###GASTRULA####
@@ -168,42 +212,86 @@ Gsize.sub.summary.sl<- Gsize.sub1 %>%
   summarize(mean.stomach= mean(Stomach_Length_mm))
 
 #heightplot<-
-ggplot(Gsize.sub.summary.h, aes(x=Urban, y=mean.height, fill=Treatment)) +
+ggplot(Gsize.sub1, aes(x=Urban, y=Height_mm, fill=Treatment)) +
   geom_boxplot()+ theme_box()+
   labs(title = 'B. Gastrula', x = '', y = 'Gastrula Height (mm)')+
   scale_fill_manual(values=treat.colors)
 
+subgastH<-lmer(Height_mm~Treatment*Urban+ (1|Experiment)+(1|BeakerID), data=Gsize.sub1) 
+anova(subgastH)
+
 #stomachplot<-
-ggplot(Gsize.sub.summary.sl, aes(x=Urban, y=mean.stomach, fill=Treatment)) +
+ggplot(Gsize.sub1, aes(x=Urban, y=Stomach_Length_mm, fill=Treatment)) +
   geom_boxplot()+ theme_box()+
   labs(title = 'A. Gastrula', x = '', y = 'Gastrula Stomach Length (mm)')+
   scale_fill_manual(values=treat.colors)
 
+###stats####
+gastH<-lmer(Height_mm~Treatment*Urban+ (1|Experiment)+(1|BeakerID), data=Gsize.sub1) 
+aov.gastH<-anova(gastH)
+aov.gastH$p.adj <- p.adjust(aov.gastH$`Pr(>F)`, method = "BH")
+aov.gastH
+
+gastSL<-lmer(Stomach_Length_mm~Treatment*Urban+ (1|Experiment)+(1|BeakerID), data=Gsize.sub1) 
+aov.gastSL<-anova(gastSL)
+aov.gastSL$p.adj <- p.adjust(aov.gastSL$`Pr(>F)`, method = "BH")
+aov.gastSL
 #save plots as pictures
-ggsave("gast_size.png",heightplot, width=20, height=15, units = "cm")
-ggsave("gast_stomach.png",stomachplot, width=20, height=15, units = "cm") 
+#ggsave("gast_size.png",heightplot, width=20, height=15, units = "cm")
+#ggsave("gast_stomach.png",stomachplot, width=20, height=15, units = "cm") 
 
-#test for size variation with treatment, blocking by population
-Gh<-lmer(mean.height~Treatment*Urban + (1|Experiment), data=Gsize.sub.summary.h) 
-anova(Gh) 
+####accounting for experiment by plotting the residuals####
+subgastH.exp<-lmer(Height_mm~(1|Experiment), data=Gsize.sub1) 
+subgastH.exprez<-resid(subgastH.exp)
+Gsize.sub.residuals<-cbind(Gsize.sub1, subgastH.exprez)
 
-Gs<-lmer(mean.stomach~Treatment*Urban+ (1|Experiment), data=Gsize.sub.summary.sl)
-anova(Gs)
+Gsize.sub.residuals<- Gsize.sub.residuals %>%
+  rename("exp.resid" = "...11")
 
-Gsize_means <- Gsize.sub1 %>%
-  group_by(Urban, Treatment) %>%
-  summarise(
-    mean.SL = mean(Stomach_Length_mm, na.rm=TRUE),
-    se_size   = sd(Stomach_Length_mm, na.rm = TRUE) / sqrt(sum(!is.na(Stomach_Length_mm)))
-)
-print(Gsize_means)
+Gsize.sub.residuals$Treatment <- as.factor(Gsize.sub.residuals$Treatment)
+Gsize.sub.residuals$Urban<- as.factor(Gsize.sub.residuals$Urban)
+#account for experiment & beaker as a random variable
 
-#  Urban    Treatment mean_size   se_size
-#<chr>    <chr>         <dbl>     <dbl>
-#1 Nonurban C          0.0846 0.000607
-#2 Nonurban NP         0.0870 0.000835
-#3 Urban    C          0.0861 0.000576
-#4 Urban    NP         0.0913 0.000615 
+subgastH.res<-lm(exp.resid~Treatment*Urban, data=Gsize.sub.residuals) 
+anova(subgastH.res) #diff in treatment and populations!
+summary(subgastH.res)
+
+fig4B<-ggplot(Gsize.sub.residuals, aes(x=Urban, y=exp.resid, fill=Treatment)) +
+  geom_violin()+ theme_box()+
+  stat_summary(fun.data = mean_sdl, fun.args = list(mult = 1), geom = "pointrange",
+               position = position_dodge(width = 0.9), show.legend = FALSE,
+               color = "black", size = 0.5, linewidth = 1) +
+  labs(title = 'B. Gastrula', x = '', y = 'Gastrula Height (exp-controlled)')+
+  scale_fill_manual(values=treat.colors)
+
+ggsave("gastheight_exp.png",fig4B, width=20, height=15, units = "cm")
+
+#SL
+subgastSL.exp<-lmer(Stomach_Length_mm~(1|Experiment), data=Gsize.sub1) 
+subgastSL.exprez<-resid(subgastSL.exp)
+GSL.sub.residuals<-cbind(Gsize.sub1, subgastSL.exprez)
+
+GSL.sub.residuals<- GSL.sub.residuals %>%
+  rename("exp.resid" = "...11")
+
+GSL.sub.residuals$Treatment <- as.factor(GSL.sub.residuals$Treatment)
+GSL.sub.residuals$Urban<- as.factor(GSL.sub.residuals$Urban)
+#account for experiment & beaker as a random variable
+
+subgastSL.res<-lm(exp.resid~Treatment*Urban, data=GSL.sub.residuals) 
+anova(subgastSL.res) #diff in treatment and populations!
+summary(subgastSL.res)
+
+suppgast<-ggplot(GSL.sub.residuals, aes(x=Urban, y=exp.resid, fill=Treatment)) +
+  geom_violin()+ theme_box()+   
+  stat_summary(fun.data = mean_sdl, fun.args = list(mult = 1), geom = "pointrange",
+               position = position_dodge(width = 0.9), show.legend = FALSE,
+               color = "black", size = 0.5, linewidth = 1) +
+  labs(title = 'A. Gastrula', x = '', y = 'Gastrula Stomach Length (exp-controlled)')+
+  scale_fill_manual(values=treat.colors)
+
+ggsave("gastSL_exp.png",suppgast, width=20, height=15, units = "cm")
+ 
 
 ##subset out white point to see if pattern still holds
 Gsize.subW<- Gsize.sub1 %>% 
@@ -233,6 +321,20 @@ Gsize_meansW <- Gsize.subW %>%
   group_by(Treatment) %>%
   summarise(mean.size = mean(Stomach_Length_mm, na.rm = TRUE))
 print(Gsize_meansW)
+
+
+
+# Using ggpredict (predictions at the margin/mean)
+#size
+Gsize.sub.res.predict <- ggpredict(subgastH.res, terms = c("Treatment", "Urban"))
+names(Gsize.sub.res.predict)[names(Gsize.sub.res.predict) == "x"] <- "Treatment"
+names(Gsize.sub.res.predict)[names(Gsize.sub.res.predict) == "group"] <- "Urban"
+#SL
+subgastSL.res.predict <- ggpredict(subgastSL.res, terms = c("Treatment", "Urban"))
+names(subgastSL.res.predict)[names(subgastSL.res.predict) == "x"] <- "Treatment"
+names(subgastSL.res.predict)[names(subgastSL.res.predict) == "group"] <- "Urban"
+
+
 ######
 
 ###PLUTEUS####
@@ -252,51 +354,126 @@ Psize$Population<- factor(x=Psize$Population, labels=c(
 #Reorder so urban sites are first and nonurban are second
 Psize$Population=factor(Psize$Population,levels=c("Urban, Cabrillo Beach", "Urban, White Pt", "Nonurban, Treasure Park", "Nonurban, Twin Pts"))
 
-#plut BL avgs
-Psize.summary.BL<- Psize %>% 
-  group_by(BeakerID,Population, MatePair, Treatment, Experiment, Urban) %>% 
-  summarize(mean.BL=mean(BL_mm))
-
 #Box plots-Body Length
 #sizeplut<-
-ggplot(Psize.summary.BL, aes(x=Urban, y=mean.BL, fill=Treatment)) +
+ggplot(Psize, aes(x=Urban, y=BL_mm, fill=Treatment)) +
   geom_boxplot()+ theme_box()+
   labs(title = 'C. Pluteus', x = '', y = 'Pluteus Body Length (mm)')+
   scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
+#ggsave("plut_sizeurban.png",sizeplut, width=20, height=15, units = "cm")
 
-ggsave("plut_sizeurban.png",sizeplut, width=20, height=15, units = "cm")
+###stats####
+subplutBL<-lmer(BL_mm~Treatment*Urban+ (1|Experiment)+(1|BeakerID), data=Psize) 
+aov.plutBL<-anova(subplutBL)
+aov.plutBL$p.adj <- p.adjust(aov.plutBL$`Pr(>F)`, method = "BH")
+aov.plutBL
 
+subplutAL<-lmer(avg_AL~Treatment*Urban+ (1|Experiment)+(1|BeakerID), data=Psize) 
+aov.plutAL<-anova(subplutAL)
+aov.plutAL$p.adj <- p.adjust(aov.plutAL$`Pr(>F)`, method = "BH")
+aov.plutAL
+
+####accounting for experiment by plotting the residuals####
+modelPBL<-lmer(BL_mm~Treatment*Urban+ (1|Experiment), data=Psize) 
+anova(modelPBL) #diff in treatment and populations!
+
+PBL.exp<-lmer(BL_mm~(1|Experiment), data=Psize) 
+PBL.exprez<-resid(PBL.exp)
+PBL.residuals<-cbind(Psize, PBL.exprez)
+
+PBL.residuals<- PBL.residuals %>%
+  rename("exp.resid" = "PBL.exprez")
+
+PBL.residuals$Treatment <- as.factor(PBL.residuals$Treatment)
+PBL.residuals$Urban<- as.factor(PBL.residuals$Urban)
+#account for experiment & beaker as a random variable
+
+PBL.res<-lm(exp.resid~Treatment*Urban, data=PBL.residuals) 
+anova(PBL.res) #diff in treatment and populations!
+summary(PBL.res)
+
+
+fig4C<-ggplot(PBL.res, aes(x=Urban, y=exp.resid, fill=Treatment)) +
+  geom_violin()+ theme_box()+
+  stat_summary(fun.data = mean_sdl, fun.args = list(mult = 1), geom = "pointrange",
+               position = position_dodge(width = 0.9), show.legend = FALSE,
+               color = "black", size = 0.5, linewidth = 1) +
+  labs(title = 'C. Pluteus', x = '', y = 'Pluteus Body Length (exp-controlled)')+
+  scale_fill_manual(values=treat.colors)
+
+ggsave("plutsize_exp.png",fig4C, width=20, height=15, units = "cm")
+
+#AL
+PAL.exp<-lmer(avg_AL~(1|Experiment), data=Psize,  na.action = na.exclude)) 
+PAL.exprez<-resid(PAL.exp)
+PAL.residuals<-cbind(Psize, PAL.exprez)
+
+PAL.residuals<- PAL.residuals %>%
+  rename("exp.resid" = "PAL.exprez")
+
+PBL.residuals$Treatment <- as.factor(PBL.residuals$Treatment)
+PBL.residuals$Urban<- as.factor(PBL.residuals$Urban)
+#account for experiment & beaker as a random variable
+
+PBL.res<-lm(exp.resid~Treatment*Urban, data=PBL.residuals) 
+anova(PAL.res) #diff in treatment and populations!
+summary(PAL.res)
+
+
+suppplut<-ggplot(PAL.res, aes(x=Urban, y=exp.resid, fill=Treatment)) +
+  geom_violin()+ theme_box()+
+  stat_summary(fun.data = mean_sdl, fun.args = list(mult = 1), geom = "pointrange",
+               position = position_dodge(width = 0.9), show.legend = FALSE,
+               color = "black", size = 0.5, linewidth = 1) +
+  labs(title = 'B.Pluteus', x = '', y = 'Pluteus Arm Length (exp-controlled)')+
+  scale_fill_manual(values=treat.colors)
+ggsave("plutAL_exp.png",suppplut, width=20, height=15, units = "cm")
+
+# Using ggpredict (predictions at the margin/mean)
+#BL
+subplutBL.res.predict <- ggpredict(PBL.res, terms = c("Treatment", "Urban"))
+names(subplutBL.res.predict)[names(subplutBL.res.predict) == "x"] <- "Treatment"
+names(subplutBL.res.predict)[names(subplutBL.res.predict) == "group"] <- "Urban"
+#AL
+subplutAL.res.predict <- ggpredict(PAL.res, terms = c("Treatment", "Urban"))
+names(subplutAL.res.predict)[names(subplutAL.res.predict) == "x"] <- "Treatment"
+names(subplutAL.res.predict)[names(subplutAL.res.predict) == "group"] <- "Urban"
+
+#just effect sizes
+ggplot(PAL_predict, aes(x = Urban, y = predicted, color = Treatment)) +
+  geom_pointrange(aes(ymin = conf.low, ymax = conf.high),
+                  position = position_dodge(width = 0.4)) +
+  theme_box() +
+  labs(title = "C. Pluteus", x = "",
+       y = "Predicted Body Length ") +
+  scale_color_manual(values = treat.colors)
+
+summary(Psize$PhotoID)
 #average arm lengths
 Psize <- Psize %>% 
   mutate(avg_AL=((AL1_mm + AL2_mm)/2))
 
-#plut AL avgs (for beaker)
-Psize.summary.AL<- Psize %>% 
-  group_by(BeakerID,Population, MatePair, Treatment, Experiment, Urban) %>% 
-  summarize(mean.AL=mean(avg_AL))
-
 #Box plots-Arm Length
 #armplut<-
-ggplot(Psize.summary.AL, aes(x=Urban, y=mean.AL, fill=Treatment)) +
+ggplot(Psize, aes(x=Urban, y=avg_AL, fill=Treatment)) +
   geom_boxplot()+ theme_box()+
   labs(title = 'C. Pluteus', x = '', y = 'Pluteus Arm Length (mm)')+
   scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
 ggsave("plut_armlenghturban.png",armplut, width=20, height=15, units = "cm")
 
-pbl_u<-lmer(mean.BL~Treatment*Urban + (1|Experiment) , data=Psize.summary.BL) 
-anova(pbl_u)
-
-pal_u<-lmer(mean.AL~Treatment*Urban+ (1|Experiment), data=Psize.summary.AL) 
-anova(pal_u)
 
 ##testing variance in data!! #none
 leveneTest(mean.AL ~ Treatment*Urban, data = Psize.summary.AL)
 
 Psize_mean<- Psize %>%
-  group_by(Urban, Treatment) %>%
+  group_by(Urban, Treatment, Experiment) %>%
   summarise(mean.size = mean(BL_mm, na.rm = TRUE),
             se_size   = sd(BL_mm, na.rm = TRUE) / sqrt(sum(!is.na(BL_mm)))
   )
+
+meanPBL<-lmer(mean.size~Treatment*Urban+ (1|Experiment), data=Psize_mean) 
+anova(meanPBL)
+
 print(Psize_mean)
 #Urban    Treatment mean.size se_size
 #<chr>    <chr>         <dbl>   <dbl>

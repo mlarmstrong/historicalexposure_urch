@@ -227,7 +227,7 @@ res.yg.blast<-resid(yg.exp)
 mME.blast.joined.yg<-cbind(mME.blast.joined.yg, res.yg.blast)
 
 #replot data
-WGCNA_yg<-
+#WGCNA_yg<-
   ggplot(mME.blast.joined.yg, aes(x=urban, y=res.yg.blast, fill=Treatment))+
   geom_boxplot()+ theme_box()+
   labs(title = 'A. Blastula', x = 'YellowGreen', y = 'eigenvalues of module A (exp-controlled)')+
@@ -237,7 +237,7 @@ ggsave("WGCNA_blastula_yg.png",WGCNA_yg, width=20, height=15, units = "cm")
   
 ##line graphs#
 # pick out a few modules of interest here--not a lot of overlap but let's try darkorange
-modules_of_interest = ("blue")
+modules_of_interest = ("yellowgreen")
 
 # Pull out list of genes in that module
 submods = module_df.blast %>%
@@ -272,7 +272,7 @@ submods_df2 %>% ggplot(., aes(x=Population.y, y=value, group=gene_id)) +
        y = "normalized expression")
 
 
-####compare with outlier genes####
+####compare with DEGs####
 DEGs_blast<-read.csv("RNA_data/HE.blast.results.sig.urbtreat.full.genes.csv", header=TRUE) ##outlier genes
 head(module_df.blast) #WGCNA modules
 module_df.blast$gene_id<- sub("\\..*", "", module_df.blast$gene_id) #remove version
@@ -280,6 +280,8 @@ module_df.blast$gene_id<- sub("\\..*", "", module_df.blast$gene_id) #remove vers
 sig_mods.blast<-left_join(DEGs_blast, module_df.blast, by= c("X"= "gene_id"))
 sort(table(sig_mods.blast$colors), decreasing = TRUE)
 write.csv(sig_mods.blast,"RNA_data/HE.blast.WGCNA.sigmods.csv")
+
+sort(table(sig_mods.blast$colors), decreasing = TRUE)
 
 ##2. Gastrula####
 
@@ -421,7 +423,6 @@ mME.gast.joined <- mME.gast %>%
   left_join(metadata.gast, by = c("treatment" = "Library")) %>% 
   rename("treatment"="indiv")
 
-
 #binarize variables of interest
 metadata.gast.np<-metadata.gast %>% 
   mutate(Treatment.bin=ifelse(grepl("NP", Treatment), 1, 0)) %>% 
@@ -461,7 +462,7 @@ ggplot(mME.gast.joined.cyan, aes(x=urban, y=value, fill=Treatment))+
   labs(title = 'Gastrula', x = 'Population', y = 'eigenvalues of cyan module')+
   scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
 
-cy<-lmer(value~Treatment+ urban+ (1|Experiment), data=mME.gast.joined.cyan) 
+cy<-lmer(value~Treatment*urban+ (1|Experiment), data=mME.gast.joined.cyan) 
 anova(cy) 
 
 ##accounting for experiment by plotting the residuals
@@ -470,26 +471,34 @@ res.cy.gast<-resid(cy.exp)
 mME.gast.joined.cyan<-cbind(mME.gast.joined.cyan, res.cy.gast)
 
 #replot data
-WGCNA_cy<-
-  ggplot(mME.gast.joined.cyan, aes(x=urban, y=res.cy.plut, fill=Treatment))+
+#WGCNA_cy<-
+  ggplot(mME.gast.joined.cyan, aes(x=urban, y=res.cy.gast, fill=Treatment))+
   geom_boxplot()+ theme_box()+
   labs(title = 'B. Gastrula', x = 'Cyan', y = 'eigenvalues of module A (exp-controlled)')+
   scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
-
-ggsave("WGCNA_gastrula_cy.png",WGCNA_cy, width=20, height=15, units = "cm") 
+#ggsave("WGCNA_gastrula_cy.png",WGCNA_cy, width=20, height=15, units = "cm") 
 
 mME.gast.joined.turq <-mME.gast.joined %>% 
-  subset(mME.gast.joined$name=="turquoise")
+  subset(mME.gast.joined$name=="coral1")
 
-ggplot(mME.gast.joined.turq, aes(x=urban, y=value, fill=Treatment))+
+tq.g<-lmer(value~Treatment*urban + (1|Experiment), data=mME.gast.joined.turq) 
+anova(tq.g)  #effect of treatment for coral1
+
+##accounting for experiment by plotting the residuals
+tq.exp<-lmer(value~(1|Experiment), data=mME.gast.joined.turq) 
+res.tq.gast<-resid(tq.exp)
+mME.gast.joined.turq<-cbind(mME.gast.joined.turq, res.tq.gast)
+
+#replot data
+WGCNA_coral1<-
+ggplot(mME.gast.joined.turq, aes(x=urban, y=res.tq.gast, fill=Treatment))+
   geom_boxplot()+ theme_box()+
-  labs(title = 'Gastrula', x = 'Population', y = 'eigenvalues of turquoise module')+
+  labs(title = 'C. Gastrula', x = 'coral1', y = 'eigenvalues of module B (exp-controlled)')+
   scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
 
-tq.g<-lmer(value~Treatment+urban + (1|Experiment), data=mME.gast.joined.turq) 
-anova(tq.g)  #no sig effect for this module
+#ggsave("WGCNA_gastrula_coral1.png",WGCNA_coral1, width=20, height=15, units = "cm") 
 
-####compare with outlier genes####
+####compare with DEGs####
 DEGs_gast<-read.csv("RNA_data/HE.gast.results.sig.urbtreat.full.genes.csv", header=TRUE) ##outlier genes
 head(module_df.gast) #WGCNA modules
 module_df.gast$gene_id<- sub("\\..*", "", module_df.gast$gene_id) #remove version
@@ -671,13 +680,7 @@ mME.plut.joined %>% ggplot(., aes(x=Population, y=name, fill=value)) +
 ####modules of interest####
 mME.plut.joined.pturq <-mME.plut.joined %>% 
   subset(mME.plut.joined$name=="paleturquoise")
-
-  ggplot(mME.plut.joined.pturq, aes(x=urban, y=value, fill=Treatment))+
-  geom_boxplot()+ theme_box()+
-  labs(title = 'Pluteus', x = 'Population', y = 'eigenvalues of paleturquoise module')+
-  scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
-
-ptq<-lmer(value~Treatment+ urban + (1|Experiment), data=mME.plut.joined.pturq) 
+ptq<-lmer(value~Treatment*urban + (1|Experiment), data=mME.plut.joined.pturq) 
 anova(ptq) 
 
 ##accounting for experiment by plotting the residuals
@@ -689,7 +692,7 @@ mME.plut.joined.pturq<-cbind(mME.plut.joined.pturq, res.ptq.plut)
 WGCNA_plut_paleturq<-
 ggplot(mME.plut.joined.pturq, aes(x=urban, y=res.ptq.plut, fill=Treatment))+
   geom_boxplot()+ theme_box()+
-  labs(title = 'C. Pluteus', x = 'Pale Turq', y = 'eigenvalues of module A (exp-controlled)')+
+  labs(title = 'D. Pluteus', x = 'Pale Turq', y = 'eigenvalues of module A (exp-controlled)')+
   scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
 
 ggsave("WGCNA_plut_paleturq.png",WGCNA_plut_paleturq, width=20, height=15, units = "cm") 
@@ -699,12 +702,7 @@ ggsave("WGCNA_plut_paleturq.png",WGCNA_plut_paleturq, width=20, height=15, units
 mME.plut.joined.turq <-mME.plut.joined %>% 
   subset(mME.plut.joined$name=="turquoise")
 
-ggplot(mME.plut.joined.turq, aes(x=urban, y=value, fill=Treatment))+
-  geom_boxplot()+ theme_box()+
-  labs(title = 'Pluteus', x = 'Population', y = 'eigenvalues of turquoise module')+
-  scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
-
-tq<-lmer(value~Treatment+urban + (1|Experiment), data=mME.plut.joined.turq) 
+tq<-lmer(value~Treatment*urban + (1|Experiment), data=mME.plut.joined.turq) 
 anova(tq) 
 
 ##accounting for experiment by plotting the residuals
@@ -716,13 +714,35 @@ mME.plut.joined.turq.exp<-cbind(mME.plut.joined.turq, res.tq.plut)
 WGCNA_plut_turq<-
 ggplot(mME.plut.joined.turq.exp, aes(x=urban, y=res.tq.plut, fill=Treatment))+
   geom_boxplot()+ theme_box()+
-  labs(title = 'D. Pluteus', x = 'Turquoise', y = 'eigenvalues of module B (exp-controlled)')+
+  labs(title = 'E. Pluteus', x = 'Turquoise', y = 'eigenvalues of module B (exp-controlled)')+
   scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
 
 ggsave("WGCNA_plut_turq.png",WGCNA_plut_turq, width=20, height=15, units = "cm") 
 
 
-####compare with outlier genes####
+###subset specific modules of interest to plot them!
+mME.plut.joined.X <-mME.plut.joined %>% 
+  subset(mME.plut.joined$name=="darkred")
+
+xox<-lmer(value~Treatment*urban + (1|Experiment), data=mME.plut.joined.X) 
+anova(xox) 
+
+##accounting for experiment by plotting the residuals
+X.exp<-lmer(value~(1|Experiment), data=mME.plut.joined.X) 
+res.x.plut<-resid(X.exp)
+mME.plut.joined.X.exp<-cbind(mME.plut.joined.X, res.x.plut)
+
+#replot data
+xx <-
+  ggplot(mME.plut.joined.X.exp, aes(x=urban, y=res.x.plut, fill=Treatment))+
+  geom_boxplot()+ theme_box()+
+  labs(title = 'B.', x = 'darkred', y = 'eigenvalues of module (exp-controlled)')+
+  scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
+
+ggsave("WGCNA_plut_darkred.png",xx, width=20, height=15, units = "cm") 
+
+
+####compare with DEGs####
 DEGs_plut<-read.csv("RNA_data/HE.plut.results.sig.urbtreat.full.genes.csv", header=TRUE) ##outlier genes
 head(module_df.plut) #WGCNA modules
 module_df.plut$gene_id<- sub("\\..*", "", module_df.plut$gene_id) #remove version

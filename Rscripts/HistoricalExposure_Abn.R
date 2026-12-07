@@ -57,7 +57,7 @@ b_urb<-
   labs(title = 'A. Blastula', x = '', y = 'Proportion Abnormalities')+
   scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
 
-ggsave("blastula_urban.png",b_urb, width=20, height=15, units = "cm") 
+#ggsave("blastula_urban.png",b_urb, width=20, height=15, units = "cm") 
 
 hist(HE_abncountB$prop.abn) #nonnorm dist...
 
@@ -72,6 +72,8 @@ bbstats <- glmmTMB(cbind(abn_count, total - abn_count) ~ Treatment * Urban + (1|
 
 summary(bbstats)
 Anova(bbstats)
+#treatment vs control for urban and non
+pairs(emmeans(bbstats, ~ Treatment | Urban, type = "response"), reverse = TRUE)
 ###
 
 
@@ -500,6 +502,13 @@ ggplot(HE_abntypeP_full, aes(fill=abnormality_type, y=totalprop_abn, x=Treatment
   scale_fill_brewer(palette="Blues")
 
 ggsave("plut_abntypes.png",typesgraph, width=20, height=15, units = "cm")
+
+##look at totals
+table(HE_abntypeP_full$abnormality_type, 
+      HE_abntypeP_full$Treatment, 
+      HE_abntypeP_full$Urban)
+
+
 
 ###remove small plut abn####
 HE_abntypeP_nosmall<-HE_abntypeP_full %>% 

@@ -32,7 +32,7 @@ theme_box <- function(base_size = 11, base_family = '') {
 dir <- "~/Desktop/purp dev data/2024_WBML/Salmon_quant_HE"
 
 #read in metadata
-metadata <- read.table(file.path("HE_RNAdata/RNAhist_metadata.txt"), header=TRUE, row.names=1)
+metadata <- read.table(file.path("RNA_metadata/RNAhist_metadata.txt"), header=TRUE, row.names=1)
 
 #subset data
 files_list<-paste(rownames(metadata))
@@ -151,8 +151,8 @@ resblast
 #write.csv(resblast,file="RNA_data/HEresults.blast.urb.csv", row.names=TRUE)
 
 ##look at treatment comparison
-#resblast.treat <- results(hist.blast, (c(contrast="Treatment", "NP", "C")))
-#ummary(resblast.treat)
+resblast.treat <- results(hist.blast, (c(contrast="Treatment", "NP", "C")))
+summary(resblast.treat)
 #####SAVE FOR TOPGO
 #write.csv(resblast.treat,file="RNA_data/HEresults.blast.urbtreat.csv", row.names=TRUE)
 
@@ -233,12 +233,13 @@ ggsave("pcablast.png",blastPCA910, width=20, height=15, units = "cm")
 ##PC5 sig by population (and pop MP) AND experiment
 ## PC1 sig by experiment...
 pcaData_blast<-pcaData_blast %>% 
-  mutate(Experiment= recode(Experiment, "E1"="1", "E2"="2", "E3"="3", "E4"="4"))
+  mutate(Experiment= dplyr::recode(Experiment, "E1"="1", "E2"="2", "E3"="3", "E4"="4"))
 pcaData_blast$Experiment<- as.numeric(pcaData_blast$Experiment)
 
 blastt1<-lmer(PC10~Treatment+urban+Treatment:urban+(1|Experiment), data=pcaData_blast) 
-anova(blastt1)
-
+aov.blastt1<-anova(blastt1)
+aov.blastt1$p.adj <- p.adjust(aov.blastt1$`Pr(>F)`, method = "BH")
+aov.blastt1
 
 ####2. Gastrula####
 ###READ IN####
@@ -334,7 +335,7 @@ ggsave("gastrulaheatmap.png",gast.heat.urb, width=30, height=15, units = "cm")
 
 ##Varpar####
 # identify genes that pass expression cutoff
-G <- rowSums(fpm(dds.gast) > 1) >= 0.5 * ncol(dds.blast)
+G <- rowSums(fpm(dds.gast) > 1) >= 0.5 * ncol(dds.gast)
 
 quantLog.g <- log2(fpm(dds.gast)[G, ] + 1)
 
@@ -346,22 +347,23 @@ vpg <- sortCols(varPartg)
 plotVarPart(vpg)
 ### PCAS####
 pcaData_gast<-
-  plotPCA(vsd.gast, intgroup=c("Treatment", "Population", "urban", "Pop_MP", "Experiment"),  pcsToUse=2:3, returnData=TRUE) #using ntop=500 top features by variance
+  plotPCA(vsd.gast, intgroup=c("Treatment", "Population", "urban", "Pop_MP", "Experiment"),  
+          pcsToUse=5:6, returnData=TRUE) #using ntop=500 top features by variance
 percentVar <- round(100 * attr(pcaData_gast, "percentVar"))
 
 #gast.pc2<-
-  ggplot(pcaData_gast, aes(x=PC2, y=PC3, shape=urban, color=Treatment)) +
+  ggplot(pcaData_gast, aes(x=PC5, y=PC6, shape=urban, color=Treatment)) +
   geom_point(size=4) +
-  stat_ellipse(aes(x = PC2, y=PC3, lty=factor(urban),color=factor(Treatment))) +
-  xlab(paste0("PC2: ",percentVar[1],"% variance")) +
-  ylab(paste0("PC3: ",percentVar[2],"% variance")) + 
+  stat_ellipse(aes(x = PC5, y=PC6, lty=factor(urban),color=factor(Treatment))) +
+  xlab(paste0("PC3: ",percentVar[1],"% variance")) +
+  ylab(paste0("PC4: ",percentVar[2],"% variance")) + 
   labs(title= "B. Gastrula")+
   scale_color_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))+
   theme(legend.position="right") + theme_box()
 
-ggsave("gastpc2.png",gast.pc2, width=20, height=15, units = "cm") 
+#ggsave("gastpc2.png",gast.pc2, width=20, height=15, units = "cm") 
 
-gast.pc5<-
+#gast.pc5<-
   ggplot(pcaData_gast, aes(x=PC5, y=PC6, shape=urban, color=Treatment)) +
   geom_point(size=4) +
     stat_ellipse(aes(x = PC5, y=PC6, lty=factor(urban),color=factor(Treatment))) +
@@ -371,15 +373,18 @@ gast.pc5<-
   scale_color_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))+
   theme(legend.position="right") + theme_box()
 
-ggsave("gastpc5.png",gast.pc5, width=20, height=15, units = "cm")
+#ggsave("gastpc5.png",gast.pc5, width=20, height=15, units = "cm")
 
 pcaData_gast<-pcaData_gast %>% 
-mutate(Experiment= recode(Experiment, "E1"="1", "E2"="2", "E3"="3", "E4"="4"))
-pcaData_gast$Experiment<- as.numeric(pcaData_gast$Experiment)
+mutate(Experiment= dplyr::recode(
+  Experiment, "E1"="1", "E2"="2", "E3"="3", "E4"="4"))
+pcaData_gast$Experiment<- as.numericpcaData_gast$Experiment)
 
 #linear models
-gasty<-lmer(PC3~Treatment+urban+Treatment:urban + (1|Experiment), data=pcaData_gast) 
-anova(gasty)
+gasty<-lmer(PC6~Treatment+urban+Treatment:urban + (1|Experiment), data=pcaData_gast) 
+aov.gast1<-anova(gasty)
+aov.gast1$p.adj <- p.adjust(aov.gast1$`Pr(>F)`, method = "BH")
+aov.gast1
 
 ####3. Pluteus####
 ###READ IN####
@@ -427,7 +432,7 @@ resplut.treat <- results(hist.plut, (c(contrast="Treatment", "NP", "C")))
 summary(resplut.treat)
 
 #####SAVE FOR TOPGO
-write.csv(resplut.treat,file="RNA_data/HEresults.plut.urbtreat.csv", row.names=TRUE)
+#write.csv(resplut.treat,file="RNA_data/HEresults.plut.urbtreat.csv", row.names=TRUE)
 
 ####Heat Map####
 # Subset colData to only include samples from the relevant contrast-- pulls outliers
@@ -498,27 +503,31 @@ plotPercentBars(vp[1:20, ], colors=my_colors)
 ### PCAS####
 
 pcaData_plut<-
-  plotPCA(vsd.plut, intgroup=c("Treatment", "Population", "urban", "Pop_MP", "Experiment"),  pcsToUse=7:8, returnData=TRUE) #using ntop=500 top features by variance
+  plotPCA(vsd.plut, intgroup=c("Treatment", "Population", "urban", "Pop_MP", "Experiment"),  
+          pcsToUse=7:8, returnData=TRUE) #using ntop=500 top features by variance
 percentVar <- round(100 * attr(pcaData_plut, "percentVar"))
 
 
 
-plut.pc78<-
-ggplot(pcaData_plut, aes(x=PC7, y=PC8, shape=urban, color=Treatment)) +
+#plut.pc78<-
+ggplot(pcaData_plut, aes(x=PC3, y=PC4, shape=urban, color=Treatment)) +
   geom_point(size=4) +
-  stat_ellipse(aes(x = PC7,y=PC8, lty=factor(urban),color=factor(Treatment))) +
-  xlab(paste0("PC7: ",percentVar[1],"% variance")) +
-  ylab(paste0("PC8: ",percentVar[2],"% variance")) + 
+  stat_ellipse(aes(x = PC3,y=PC4, lty=factor(urban),color=factor(Treatment))) +
+  xlab(paste0("PC3: ",percentVar[1],"% variance")) +
+  ylab(paste0("PC4: ",percentVar[2],"% variance")) + 
   labs(title= "B. Pluteus")+
   scale_color_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))+
   theme(legend.position="right") + theme_box()
 
-ggsave("pcaplut78.png",plut.pc78, width=20, height=15, units = "cm") 
+#ggsave("pcaplut78.png",plut.pc78, width=20, height=15, units = "cm") 
 
 pcaData_plut<-pcaData_plut %>% 
-  mutate(Experiment= recode(Experiment, "E1"="1", "E2"="2", "E3"="3", "E4"="4"))
+  mutate(Experiment= dplyr::recode(Experiment, "E1"="1", "E2"="2", "E3"="3", "E4"="4"))
 pcaData_plut$Experiment<- as.numeric(pcaData_plut$Experiment)
 
 #linear models
 plut<-lmer(PC8~Treatment+urban+Treatment:urban + (1|Experiment), data=pcaData_plut) 
-anova(plut)
+aov.plut<-anova(plut)
+aov.plut$p.adj <- p.adjust(aov.plut$`Pr(>F)`, method = "BH")
+aov.plut
+

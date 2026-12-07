@@ -28,6 +28,15 @@ fullfert <- fullfert %>%
   mutate(total= rowSums(across(7:8), na.rm=T)) %>% 
   mutate (prop.fert=(Developed/total)) 
 
+#add urban
+fullfert <- fullfert %>% 
+  mutate(urban = case_when(
+    Population == "Cab"      ~ "urban",
+    Population == "Wh"      ~ "urban",
+    Population == "Trp"      ~ "nonurban",
+    Population == "Twp"      ~ "nonurban"
+  ))
+
 #Organize Populations with better labels
 fullfert$Population<- factor(x=fullfert$Population, labels=c(
   "Cab" ="Urban, Cabrillo Beach",
@@ -37,12 +46,14 @@ fullfert$Population<- factor(x=fullfert$Population, labels=c(
 ))
 
 fullfert.summary<- fullfert %>% 
-  group_by(MatePair,Beaker, Treatment, Experiment, Population) %>% 
+  group_by(MatePair,Beaker, Treatment, Experiment, Population, urban) %>% 
   summarize(mean.prop=mean(prop.fert), se.prop=(sd(prop.fert)/sqrt(length(prop.fert))))
-#View (fullfert.summary)
+View (fullfert.summary)
 
 #Reorder so urban sites are first and nonurban are second
 fullfert.summary$Population=factor(fullfert.summary$Population,levels=c("Urban, Cabrillo Beach", "Urban, White Pt", "Nonurban, Treasure Park", "Nonurban, Twin Pts"))
+
+hist(fullfert.summary$mean.prop)
 
 #HEdev<-
 ggplot(fullfert.summary, aes(x=Population, y=mean.prop, fill=Treatment)) +
@@ -51,30 +62,13 @@ ggplot(fullfert.summary, aes(x=Population, y=mean.prop, fill=Treatment)) +
   labs(title = 'Development Success Across Populations', x = 'Population', y = 'Proportion of Developed Embryos')+
   scale_fill_manual(values = c("NP" = "#A13D63", "C" = "#C8E9A0"))
 
-#lines per Mate Pair
-#HEMPdev<-
-ggplot(fullfert.summary, aes(x=Treatment, y=mean.prop, color=MatePair)) +
-  geom_point(size=2)+ ylim(0,1)+
-  geom_line(aes(color= MatePair, group=MatePair))+
-  facet_wrap(~Population)+theme_classic()+ 
-  labs(title = 'Development Success Across Populations', x = 'Population', y = 'Proportion of Developed Embryos')+
-  scale_color_viridis_d(option="plasma")
-
 #Stats: are these groups statically different?
 #ANOVA https://statsandr.com/blog/anova-in-r/
 
 #Stats: are these groups statically different?
-#GLM
-TP=glm(mean.prop~Treatment*Population, data=fullfert.summary)
-summary(TP) # Diff in development success in white point (p=0.00147) 
-#and interaction of treatment and white point (p=0.01735)
-
-TPE=glm(mean.prop~Treatment*Population+Experiment, data=fullfert.summary) 
-summary(TPE) #difference in dev success in white point (p=0.00199) 
-#and interaction of treatment and white point (p=0.01791) 
-#with slight effect of treatment (p=0.08149)
-
-AIC(TP, TPE) #models fit the data similarly...so choose least complicated aka without experiment
+#test binomial dist
+devsuc<-glmer(mean.prop~Treatment*urban+ (1|Experiment), data=fullfert.summary, family = binomial()) 
+Anova(devsuc)
 
 #subset without low fert values
 fullfert.summary.sub<- fullfert.summary %>% 
@@ -86,6 +80,24 @@ BAD<- fullfert.summary %>%
   group_by(MatePair,Beaker, Treatment, Experiment, Population, se.prop) %>% 
   filter(mean.prop <= 0.70) %>% 
   select(mean.prop)
+
+
+##do binomial dist stats again
+##filter the four bad populations and rerun
+fullfert_clean <- fullfert %>% 
+  filter(!(Population =="Urban, White Pt" & MatePair == "P2"))
+
+fullfert_clean <- fullfert_clean %>% 
+  filter(!(Population =="Urban, White Pt" & MatePair == "P5"))
+
+fullfert_clean <- fullfert_clean %>% 
+  filter(!(Population =="Urban, White Pt" & MatePair == "P6"))
+
+fullfert_clean <- fullfert_clean %>% 
+  filter(!(Population =="Urban, Cabrillo Beach" & MatePair == "P8"))
+
+devsuc<-glmer(prop.fert~Treatment*urban+ (1|Experiment), data=fullfert_clean, family = binomial()) 
+Anova(devsuc)
 
 #mate pair variation across pops in development success
 ggplot(fullfert.summary.sub, aes(x=Treatment, y=mean.prop, color=MatePair)) +
@@ -101,56 +113,6 @@ ggplot(fullfert.summary.sub, aes(x=Treatment, y=mean.prop, color=MatePair)) +
   labs(title = 'Development Success Across Populations(subsetted)', x = 'Population', y = 'Proportion of Developed Embryos')+
     scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
 
-TPsub=glm(mean.prop~Treatment*Population+Experiment, data=fullfert.summary.sub)
-summary(TPsub)
-
-##what about urban vs nonurban?
-#add urban column
-urbfullfert.summary.sub <- fullfert.summary.sub %>% 
-  mutate(urban=(Population))
-
-#rename so Cab &Wh= urban
-urbfullfert.summary.sub$urban<- factor(x=urbfullfert.summary.sub$urban, labels=c(
-  "Urban, Cabrillo Beach" ="urban",
-  "Urban, White Pt" = "urban",
-  "Nonurban, Treasure Park" = "nonurban",
-  "Nonurban, Twin Pts" = "nonurban"
-))
-
-HE_devsub<-
-ggplot(urbfullfert.summary.sub, aes(x=urban, y=mean.prop, fill=Treatment)) +
-  geom_boxplot()+ theme_box()+
-  #geom_line(aes(color= MatePair, group=MatePair))+
-  labs(title = 'Development Success (subsetted)', x = '', y = 'Proportion of Developed Embryos')+
-  scale_fill_manual(values = c("NP" = "#C77DFF", "C" = "#C8E9A0"))
-
-ggsave("2024_WBML/figsHE/HEdev_subset.png",HE_devsub, width=20, height=15, units = "cm")
-
-sub1=glm(mean.prop~Treatment*urban+Experiment, data=urbfullfert.summary.sub)
-summary(sub1)
-
-#Levene's test, more flexible if data isn't normally distributed
-leveneTest(mean.prop ~urban, data = urbfullfert.summary.sub) #not sig more var in urban vs nonurban
-
-##subset even further by removing experiment 1 (chaos experiment)
-fullfert.summary.sub2<- fullfert.summary.sub %>% 
-  group_by(MatePair,Beaker, Treatment, Experiment, Population, se.prop) %>% 
-  filter(Experiment !="1") %>% 
-  select(mean.prop)
-View (fullfert.summary.sub2)
-
-#HE_devsub2<-
-ggplot(fullfert.summary.sub2, aes(x=Treatment, y=mean.prop, fill=Population)) +
-  #facet_wrap(~Experiment)+
-  geom_boxplot()+ theme_classic()+ 
-  #geom_jitter(alpha=0.9, aes(color=Treatment))+
-  labs(title = 'Development Success Across Populations (subsetted)', x = 'Population', y = 'Proportion of Developed Embryos')+
-  scale_fill_brewer(palette = "PRGn")
-
-ggsave("HEdev_subset2.png",HE_devsub2, width=20, height=17, units = "cm")
-
-subsub=glm(mean.prop~Treatment*Population+Experiment, data=fullfert.summary.sub2)
-summary(subsub)
 
 #Survival ----
 #compare survival shifts across stages

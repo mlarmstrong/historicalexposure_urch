@@ -140,13 +140,9 @@ print(over_p)#73 genes!!
 #save all overlaps into a data table
 all_overlap <- unique(c(over_b, over_g, over_p))
 
-# Create dataframe with logical indicators
-overlapping_genes_popgen <- data.frame(
-  Gene = all_overlap,
-  In_B = all_overlap %in% over_b,
-  In_G = all_overlap %in% over_g,
-  In_P = all_overlap %in% over_p
-)
+# Create dataframe with logical indicators, 33528 from ncbi
+testtest <- matrix(c(670, 33528, 84, 3310), nrow = 2)
+fisher.test(testtest)
 
 LA.outliers_unique <- LA.outliers[!duplicated(LA.outliers$Transcripts.accession), ]
 ##add popgen gene column info
@@ -160,6 +156,7 @@ overlapping_genes_popgen <- merge(
 dim(overlapping_genes_popgen) #got rid of duplicates
 
 #write.csv(overlapping_genes_popgen,"RNA_data/HE_overlapping.genes.csv")
+
 
 ###stop ##
 
